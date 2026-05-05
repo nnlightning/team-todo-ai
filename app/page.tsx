@@ -2,13 +2,11 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { Task, Project, TeamMember, TaskStatus, TaskPriority } from '@/lib/types'
+import { loadDB, saveDB, INITIAL_DATA } from '@/lib/storage'
 import KanbanBoard from '@/components/KanbanBoard'
-import AIAssistant from '@/components/AIAssistant'
 import CreateTaskModal from '@/components/CreateTaskModal'
 import TaskDetailModal from '@/components/TaskDetailModal'
-import StandupModal from '@/components/StandupModal'
-import PrioritizeModal from '@/components/PrioritizeModal'
-import { Plus, Sparkles, ChevronDown, LayoutGrid, List, Users, Search, X } from 'lucide-react'
+import { Plus, LayoutGrid, List, Search, X, Sparkles } from 'lucide-react'
 import clsx from 'clsx'
 import { format } from 'date-fns'
 import { ja } from 'date-fns/locale'
@@ -17,48 +15,41 @@ export default function Home() {
   const [projects, setProjects] = useState<Project[]>([])
   const [members, setMembers] = useState<TeamMember[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [activeProject, setActiveProject] = useState<Project | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  const [showAI, setShowAI] = useState(false)
   const [showCreate, setShowCreate] = useState(false)
   const [createStatus, setCreateStatus] = useState<TaskStatus>('todo')
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
-  const [standupReport, setStandupReport] = useState<string | null>(null)
-  const [showPrioritize, setShowPrioritize] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [view, setView] = useState<'kanban' | 'list'>('kanban')
 
-  const loadData = useCallback(async () => {
-    const [projRes, taskRes] = await Promise.all([
-      fetch('/api/projects'),
-      fetch('/api/tasks'),
-    ])
-    const { projects: ps, members: ms } = await projRes.json()
-    const ts = await taskRes.json()
-    setProjects(ps)
-    setMembers(ms)
-    setTasks(ts)
-    if (ps.length > 0 && !activeProject) setActiveProject(ps[0])
-    setLoading(false)
+  // Load from localStorage on mount
+  useEffect(() => {
+    const db = loadDB()
+    setProjects(db.projects)
+    setMembers(db.members)
+    setTasks(db.tasks)
+    setActiveProject(db.projects[0] ?? null)
+    setLoaded(true)
   }, [])
 
-  useEffect(() => { loadData() }, [loadData])
+  // Persist to localStorage whenever tasks change
+  useEffect(() => {
+    if (!loaded) return
+    saveDB({ projects, members, tasks })
+  }, [tasks, loaded])
 
   const filteredTasks = tasks.filter(t => {
     const matchProject = !activeProject || t.projectId === activeProject.id
-    const matchSearch = !searchQuery || t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.description.toLowerCase().includes(searchQuery.toLowerCase())
+    const q = searchQuery.toLowerCase()
+    const matchSearch = !q || t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q)
     return matchProject && matchSearch
   })
 
-  const handleTaskMove = async (taskId: string, newStatus: TaskStatus) => {
-    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: newStatus } : t))
-    await fetch('/api/tasks', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: taskId, status: newStatus }),
-    })
+  const handleTaskMove = (taskId: string, newStatus: TaskStatus) => {
+    setTasks(prev => prev.map(t =>
+      t.id === taskId ? { ...t, status: newStatus, updatedAt: new Date().toISOString() } : t
+    ))
   }
 
   const handleTaskUpdate = (updated: Task) => {
@@ -66,27 +57,13 @@ export default function Home() {
     setSelectedTask(updated)
   }
 
-  const handleTaskDelete = async (id: string) => {
+  const handleTaskDelete = (id: string) => {
     setTasks(prev => prev.filter(t => t.id !== id))
-    await fetch(`/api/tasks?id=${id}`, { method: 'DELETE' })
+    setSelectedTask(null)
   }
 
   const handleTaskCreated = (task: Task) => {
     setTasks(prev => [...prev, task])
-  }
-
-  const handleApplyPriorities = async (updates: { id: string; priority: TaskPriority }[]) => {
-    for (const u of updates) {
-      await fetch('/api/tasks', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(u),
-      })
-    }
-    setTasks(prev => prev.map(t => {
-      const u = updates.find(x => x.id === t.id)
-      return u ? { ...t, priority: u.priority } : t
-    }))
   }
 
   const stats = {
@@ -97,14 +74,11 @@ export default function Home() {
     urgent: filteredTasks.filter(t => t.priority === 'urgent' && t.status !== 'done').length,
   }
 
-  if (loading) {
+  if (!loaded) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#0d0d1a]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center animate-pulse">
-            <Sparkles size={20} className="text-white" />
-          </div>
-          <p className="text-[#8888aa] text-sm">読み込み中...</p>
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center animate-pulse">
+          <Sparkles size={20} className="text-white" />
         </div>
       </div>
     )
@@ -118,7 +92,7 @@ export default function Home() {
           <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center">
             <Sparkles size={16} className="text-white" />
           </div>
-          <h1 className="text-base font-bold text-[#e8e8f0]">TeamAI</h1>
+          <h1 className="text-base font-bold text-[#e8e8f0]">TeamTODO</h1>
         </div>
 
         {/* Project selector */}
@@ -176,20 +150,6 @@ export default function Home() {
           <Plus size={14} />
           新規タスク
         </button>
-
-        {/* AI toggle */}
-        <button
-          onClick={() => setShowAI(!showAI)}
-          className={clsx(
-            'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all border',
-            showAI
-              ? 'bg-purple-600/20 text-purple-300 border-purple-600/40'
-              : 'text-[#8888aa] border-[#2a2a50] hover:border-purple-500/50 hover:text-purple-300'
-          )}
-        >
-          <Sparkles size={14} />
-          AI
-        </button>
       </header>
 
       {/* Stats bar */}
@@ -205,7 +165,8 @@ export default function Home() {
         <div className="flex-1" />
         <div className="flex items-center gap-2">
           {members.map(m => (
-            <div key={m.id} title={m.name} className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center text-[9px] font-bold text-white cursor-default">
+            <div key={m.id} title={`${m.name} (${m.role})`}
+              className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center text-[9px] font-bold text-white cursor-default">
               {m.avatar}
             </div>
           ))}
@@ -214,31 +175,17 @@ export default function Home() {
       </div>
 
       {/* Main content */}
-      <div className="flex flex-1 overflow-hidden">
-        <div className="flex-1 overflow-hidden p-5">
-          {view === 'kanban' ? (
-            <KanbanBoard
-              tasks={filteredTasks}
-              members={members}
-              onTaskClick={setSelectedTask}
-              onAddTask={(status) => { setCreateStatus(status); setShowCreate(true) }}
-              onTaskMove={handleTaskMove}
-            />
-          ) : (
-            <ListView tasks={filteredTasks} members={members} onTaskClick={setSelectedTask} />
-          )}
-        </div>
-
-        {/* AI Panel */}
-        {showAI && (
-          <div className="w-80 shrink-0 flex flex-col overflow-hidden">
-            <AIAssistant
-              projectId={activeProject?.id}
-              onClose={() => setShowAI(false)}
-              onStandupGenerated={setStandupReport}
-              onPrioritize={() => setShowPrioritize(true)}
-            />
-          </div>
+      <div className="flex-1 overflow-hidden p-5">
+        {view === 'kanban' ? (
+          <KanbanBoard
+            tasks={filteredTasks}
+            members={members}
+            onTaskClick={setSelectedTask}
+            onAddTask={(status) => { setCreateStatus(status); setShowCreate(true) }}
+            onTaskMove={handleTaskMove}
+          />
+        ) : (
+          <ListView tasks={filteredTasks} members={members} onTaskClick={setSelectedTask} />
         )}
       </div>
 
@@ -262,16 +209,6 @@ export default function Home() {
           onDelete={handleTaskDelete}
         />
       )}
-      {standupReport && (
-        <StandupModal report={standupReport} onClose={() => setStandupReport(null)} />
-      )}
-      {showPrioritize && (
-        <PrioritizeModal
-          tasks={filteredTasks}
-          onApply={handleApplyPriorities}
-          onClose={() => setShowPrioritize(false)}
-        />
-      )}
     </div>
   )
 }
@@ -293,10 +230,10 @@ function ListView({ tasks, members, onTaskClick }: { tasks: Task[]; members: Tea
     low: 'bg-green-500/20 text-green-300',
   }
   const STATUS_LABELS: Record<string, string> = {
-    todo: 'Todo', in_progress: '進行中', review: 'レビュー', done: '完了'
+    todo: 'Todo', in_progress: '進行中', review: 'レビュー', done: '完了',
   }
   const STATUS_COLORS: Record<string, string> = {
-    todo: 'text-slate-400', in_progress: 'text-blue-400', review: 'text-yellow-400', done: 'text-green-400'
+    todo: 'text-slate-400', in_progress: 'text-blue-400', review: 'text-yellow-400', done: 'text-green-400',
   }
 
   return (

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Task, TeamMember, TaskStatus, TaskPriority, Subtask } from '@/lib/types'
-import { X, Wand2, Plus, Check, Trash2, Loader2 } from 'lucide-react'
+import { X, Plus, Check, Trash2 } from 'lucide-react'
 import clsx from 'clsx'
 import { v4 as uuidv4 } from 'uuid'
 
@@ -14,11 +14,11 @@ interface Props {
   onDelete: (id: string) => void
 }
 
-const STATUS_OPTIONS: { value: TaskStatus; label: string; color: string }[] = [
-  { value: 'todo', label: 'Todo', color: 'bg-slate-500' },
-  { value: 'in_progress', label: '進行中', color: 'bg-blue-500' },
-  { value: 'review', label: 'レビュー', color: 'bg-yellow-500' },
-  { value: 'done', label: '完了', color: 'bg-green-500' },
+const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
+  { value: 'todo', label: 'Todo' },
+  { value: 'in_progress', label: '進行中' },
+  { value: 'review', label: 'レビュー' },
+  { value: 'done', label: '完了' },
 ]
 
 const PRIORITY_OPTIONS: { value: TaskPriority; label: string }[] = [
@@ -30,46 +30,27 @@ const PRIORITY_OPTIONS: { value: TaskPriority; label: string }[] = [
 
 export default function TaskDetailModal({ task, members, onClose, onUpdate, onDelete }: Props) {
   const [editing, setEditing] = useState(task)
-  const [genLoading, setGenLoading] = useState(false)
+  const [newSubtask, setNewSubtask] = useState('')
 
-  const save = async (updates: Partial<Task>) => {
-    const updated = { ...editing, ...updates }
+  const save = (updates: Partial<Task>) => {
+    const updated = { ...editing, ...updates, updatedAt: new Date().toISOString() }
     setEditing(updated)
-    await fetch('/api/tasks', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updated),
-    })
     onUpdate(updated)
   }
 
-  const generateSubtasks = async () => {
-    setGenLoading(true)
-    try {
-      const res = await fetch('/api/ai/generate-subtasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ task: editing }),
-      })
-      const { subtasks } = await res.json()
-      const newSubtasks: Subtask[] = subtasks.map((s: { title: string }) => ({
-        id: `st-${uuidv4().slice(0, 6)}`,
-        title: s.title,
-        done: false,
-      }))
-      await save({ subtasks: [...editing.subtasks, ...newSubtasks] })
-    } finally {
-      setGenLoading(false)
-    }
+  const addSubtask = () => {
+    if (!newSubtask.trim()) return
+    const subtask: Subtask = { id: `st-${uuidv4().slice(0, 6)}`, title: newSubtask.trim(), done: false }
+    save({ subtasks: [...editing.subtasks, subtask] })
+    setNewSubtask('')
   }
 
-  const toggleSubtask = async (id: string) => {
-    const updated = editing.subtasks.map(s => s.id === id ? { ...s, done: !s.done } : s)
-    await save({ subtasks: updated })
+  const toggleSubtask = (id: string) => {
+    save({ subtasks: editing.subtasks.map(s => s.id === id ? { ...s, done: !s.done } : s) })
   }
 
-  const deleteSubtask = async (id: string) => {
-    await save({ subtasks: editing.subtasks.filter(s => s.id !== id) })
+  const deleteSubtask = (id: string) => {
+    save({ subtasks: editing.subtasks.filter(s => s.id !== id) })
   }
 
   return (
@@ -180,17 +161,11 @@ export default function TaskDetailModal({ task, members, onClose, onUpdate, onDe
           {/* Subtasks */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs text-[#8888aa]">サブタスク ({editing.subtasks.filter(s => s.done).length}/{editing.subtasks.length})</label>
-              <button
-                onClick={generateSubtasks}
-                disabled={genLoading}
-                className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-purple-600/20 text-purple-300 border border-purple-600/30 hover:bg-purple-600/30 transition-colors disabled:opacity-50"
-              >
-                {genLoading ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
-                AIで生成
-              </button>
+              <label className="text-xs text-[#8888aa]">
+                サブタスク ({editing.subtasks.filter(s => s.done).length}/{editing.subtasks.length})
+              </label>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 mb-2">
               {editing.subtasks.map(st => (
                 <div key={st.id} className="flex items-center gap-2 group">
                   <button
@@ -211,6 +186,21 @@ export default function TaskDetailModal({ task, members, onClose, onUpdate, onDe
                   </button>
                 </div>
               ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                className="flex-1 bg-[#1a1a35] border border-[#2a2a50] rounded-lg px-3 py-1.5 text-sm text-[#e8e8f0] outline-none focus:border-purple-500 placeholder-[#5a5a7a]"
+                placeholder="新しいサブタスクを追加..."
+                value={newSubtask}
+                onChange={e => setNewSubtask(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && addSubtask()}
+              />
+              <button
+                onClick={addSubtask}
+                className="px-3 py-1.5 rounded-lg bg-[#2a2a50] text-[#c8c8e0] hover:bg-purple-600/20 hover:text-purple-300 transition-all"
+              >
+                <Plus size={14} />
+              </button>
             </div>
           </div>
         </div>
