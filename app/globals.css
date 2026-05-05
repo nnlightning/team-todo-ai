@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-primary: #0d0d1a;
+  --bg-secondary: #13132a;
+  --bg-card: #1a1a35;
+  --border: #2a2a50;
+  --text-primary: #e8e8f0;
+  --text-secondary: #8888aa;
+  --ai-purple: #7c3aed;
+  --ai-indigo: #4f46e5;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-primary); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3a60; }
+
+.task-card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.task-card:hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(124, 58, 237, 0.15); }
+
+.ai-glow { box-shadow: 0 0 20px rgba(124, 58, 237, 0.3); }
+.ai-border { border: 1px solid rgba(124, 58, 237, 0.4); }
+
+.priority-urgent { border-left: 3px solid #ef4444; }
+.priority-high { border-left: 3px solid #f97316; }
+.priority-medium { border-left: 3px solid #eab308; }
+.priority-low { border-left: 3px solid #22c55e; }
+
+.prose-dark h2 { color: #a78bfa; margin: 0.75em 0 0.25em; font-size: 1rem; font-weight: 700; }
+.prose-dark h3 { color: #c4b5fd; margin: 0.5em 0 0.25em; font-size: 0.9rem; font-weight: 600; }
+.prose-dark p { margin: 0.25em 0; line-height: 1.6; }
+.prose-dark ul { padding-left: 1.25em; margin: 0.25em 0; }
+.prose-dark li { margin: 0.1em 0; }
